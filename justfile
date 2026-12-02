@@ -31,6 +31,23 @@ test:
 bench count="6":
 	go test -run '^$' -bench . -count {{count}} .
 
+# benchmarks for benchstat on AC power, saved to results/bench-<host>.txt
+bench-record count="10":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	if command -v pmset >/dev/null; then
+		pmset -g batt | grep -q "'AC Power'" || { echo "on battery: plug in first" >&2; exit 1; }
+	elif ls /sys/class/power_supply/*/type >/dev/null 2>&1; then
+		grep -qx 1 $(grep -lx Mains /sys/class/power_supply/*/type | sed 's/type$/online/') 2>/dev/null \
+			|| { echo "on battery: plug in first" >&2; exit 1; }
+	fi
+	awake=()
+	command -v caffeinate >/dev/null && awake=(caffeinate -dims)
+	mkdir -p results
+	out=results/bench-$(hostname -s).txt
+	echo "writing $out"
+	${awake[@]+"${awake[@]}"} go test -run '^$' -bench . -count {{count}} -timeout 0 . > "$out" 2>&1
+
 # sort-code bytes per variant
 sizes:
 	./sizes.sh

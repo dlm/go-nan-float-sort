@@ -50,9 +50,10 @@ func check[E cmp.Ordered](t *testing.T, name string, s []E) {
 }
 
 func TestInputs(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
 	for _, in := range inputs {
 		for _, n := range []int{0, 1, 2, 7, 12, 13, 50, 1000, 100_000} {
-			check(t, in.name, in.gen(n))
+			check(t, in.name, in.gen(r, n))
 		}
 	}
 	check(t, "specials", []float64{0, math.Copysign(0, -1), math.Inf(1), math.NaN(), math.Inf(-1), -1, math.NaN()})
@@ -113,42 +114,39 @@ func TestTypes(t *testing.T) {
 
 type input struct {
 	name string
-	gen  func(n int) []float64
+	gen  func(r *rand.Rand, n int) []float64
 }
 
 var inputs = []input{
-	{"random", func(n int) []float64 {
-		r := rand.New(rand.NewPCG(1, 2))
+	{"random", func(r *rand.Rand, n int) []float64 {
 		s := make([]float64, n)
 		for i := range s {
 			s[i] = r.Float64()
 		}
 		return s
 	}},
-	{"sorted", func(n int) []float64 {
+	{"sorted", func(_ *rand.Rand, n int) []float64 {
 		s := make([]float64, n)
 		for i := range s {
 			s[i] = float64(i)
 		}
 		return s
 	}},
-	{"reversed", func(n int) []float64 {
+	{"reversed", func(_ *rand.Rand, n int) []float64 {
 		s := make([]float64, n)
 		for i := range s {
 			s[i] = float64(n - i)
 		}
 		return s
 	}},
-	{"few-unique", func(n int) []float64 {
-		r := rand.New(rand.NewPCG(1, 2))
+	{"few-unique", func(r *rand.Rand, n int) []float64 {
 		s := make([]float64, n)
 		for i := range s {
 			s[i] = float64(r.IntN(16))
 		}
 		return s
 	}},
-	{"random-1pct-nan", func(n int) []float64 {
-		r := rand.New(rand.NewPCG(1, 2))
+	{"random-1pct-nan", func(r *rand.Rand, n int) []float64 {
 		s := make([]float64, n)
 		for i := range s {
 			s[i] = r.Float64()
@@ -160,17 +158,31 @@ var inputs = []input{
 	}},
 }
 
+// distinct returns how many different inputs a benchmark of size n
+// rotates through, one per sort: enough that the branch predictor can't
+// memorize them (see BenchmarkDistinct), within about 1M elements in total.
+// From 100K up, nothing is memorized, so one is enough.
+func distinct(n int) int {
+	return max(1, min(64, (1<<20)/max(n, 1)))
+}
+
 func BenchmarkFloat64(b *testing.B) {
+	r := rand.New(rand.NewPCG(1, 2))
 	for _, in := range inputs {
 		for _, n := range []int{16, 1000, 100_000, 10_000_000} {
-			src := in.gen(n)
+			srcs := make([][]float64, distinct(n))
+			for i := range srcs {
+				srcs[i] = in.gen(r, n)
+			}
 			for _, s := range sorts {
 				b.Run(fmt.Sprintf("%s/n=%d/impl=%s", in.name, n, s.name), func(b *testing.B) {
-					buf := make([]float64, len(src))
-					b.SetBytes(int64(8 * len(src)))
+					buf := make([]float64, n)
+					b.SetBytes(int64(8 * n))
+					i := 0
 					for b.Loop() {
-						copy(buf, src)
+						copy(buf, srcs[i%len(srcs)])
 						s.f64(buf)
+						i++
 					}
 				})
 			}

@@ -38,36 +38,68 @@ the linters).
 
 ```sh
 go test .                          # every variant against slices.Sort
-go test . -run '^$' -bench . -count 6
+just bench-record                  # benchmarks, -count 10, on AC only
 ./sizes.sh                         # sort-code bytes per variant
 ```
+
+`just bench-record` refuses to run on battery, keeps a Mac awake, and saves
+to `results/bench-<host>.txt`; compare with
+`benchstat -col /impl results/bench-<host>.txt`.
 
 The tests cover NaNs at every density, ±0, ±Inf, duplicates, a named float
 type, float32, and non-float types.
 
-## Results so far
+## Benchmark inputs
 
-Preliminary: Intel Core Ultra X7 358H, Go 1.26.10, **on battery**, median of
-6, speedup over `std`, float64.
+Each float64 benchmark rotates through up to 64 different inputs, one per
+sort, about 1M elements in total. Sorting the same input over and over lets
+the branch predictor memorize it: at n=1K that makes `slices.Sort` about 4x
+faster, and it inflated `fused`'s gain from about 8% to 25% (Intel) and 33%
+(M1). On the M1 it also made `slices.Sort` bimodal (12 µs floor, samples up
+to 28 µs). From 100K up nothing is memorized. `BenchmarkDistinct` compares
+one input (k=1) with 64 (k=64).
 
-| input | n | prepass | fused | fused-float |
-|---|---|---|---|---|
-| random | 1K / 100K / 10M | 1.35 / 1.15 / 1.16 | 1.29 / 1.14 / 1.16 | 1.31 / 1.12 / – |
-| sorted | 1K / 100K / 10M | 0.85 / 0.90 / 1.04 | 0.96 / 1.00 / 1.03 | 0.79* / 1.00 / – |
-| reversed | 1K / 100K / 10M | 0.93 / 0.93 / 1.04 | 1.01 / 1.00 / 1.01 | – |
-| random | 16 | 1.25 | 1.06 | – |
+## Results
 
-– not measured. \* code alignment, see below.
+Go 1.26.10, on AC power, `-count 10`, benchstat. Change in time per sort
+against `std` at n = 16 / 1K / 100K / 10M, float64; `~` is no significant
+change.
 
-`prepass` slows down sorted and reversed input: pdqsort already handles those
-in about one pass, and the extra pass costs about half a cycle per element
-(Go does not vectorize it). `fused` removes that regression and keeps most of
-the gain except at small n, where most work is on the NaN-aware chain.
+Intel Core Ultra X7 358H (linux/amd64):
 
-Side-by-side copies in one test binary are sensitive to code alignment: one
-run showed `fused-float` about 20% slower than `std` on sorted n=1K while
-running the same code as `fused`, which was level. Final numbers should
-compare a stock and a patched toolchain on AC power.
+| input | prepass | fused | fused-float |
+|---|---|---|---|
+| random | −21 / −11 / −12 / −12% | −11 / −11 / −11 / −12% | −10 / −9 / −10 / −11% |
+| sorted | ~ / +9 / +6 / −5% | ~ / ~ / −4 / ~ | ~ / ~ / −3 / ~ |
+| reversed | −13 / +12 / +3 / −6% | −8 / ~ / ~ / ~ | −7 / ~ / ~ / ~ |
+| few-unique | −23 / −13 / −12 / −10% | −14 / −9 / −8 / −8% | −11 / −9 / −8 / −8% |
+| random, 1% NaN | −20 / −13 / −14 / −12% | −10 / −11 / −12 / −11% | −10 / −11 / −12 / −12% |
+
+Apple M1 Pro (darwin/arm64):
+
+| input | prepass | fused | fused-float |
+|---|---|---|---|
+| random | −6 / −9 / −9 / −9% | −7 / −8 / −8 / −9% | −7 / −8 / −8 / −9% |
+| sorted | +38 / +17 / +21 / +17% | −0.5 / ~ / ~ / ~ | +2 / ~ / ~ / ~ |
+| reversed | −14 / +14 / +9 / +13% | −12 / ~ / −4 / ~ | −12 / ~ / ~ / ~ |
+| few-unique | −7 / −11 / −8 / −7% | −8 / −9 / −6 / −6% | −7 / −9 / −6 / −6% |
+| random, 1% NaN | −7 / −9 / −9 / −9% | −7 / −7 / −8 / −9% | −6 / −7 / −8 / −9% |
+
+`prepass` slows down sorted and reversed input, by up to 12% on Intel and
+38% on M1: pdqsort already handles those in about one pass, and Go does not
+vectorize the extra one. `fused` keeps the gain on random input without that
+regression, at every size.
+
+`BenchmarkInt64` is 3–4% faster for every variant (on Intel, in one of two
+runs) because ints end up in the plain copy, and `<` is cheaper than
+`cmp.Less` even for ints. `cmp.Less` is generic: inlined into the generic
+sort, its NaN checks fold away, but the load of its dictionary and a nil
+check of it stay, on every comparison. Every plain function is smaller
+for int64 (`partition` 395 bytes against 427), while the NaN-aware copies
+match `slices` exactly. Part of the float gain is the same overhead.
+
+Side-by-side copies in one test binary are also sensitive to code layout,
+so final numbers should compare a stock and a patched toolchain.
 
 Sort-code bytes (`./sizes.sh`):
 

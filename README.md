@@ -18,8 +18,12 @@ while comparing with plain `<` wherever no NaN can be present.
 Why `fused` is correct: a partition around pivot `p` sends `x` left when
 `cmp.Less(x, p)`. For a non-NaN `p`, `cmp.Less(NaN, p)` is true, so every NaN
 goes left and the right side has none. Only the leftmost chain of partitions
-can hold NaNs; it shrinks geometrically, so about 2n comparisons stay
-NaN-aware. A NaN pivot sends everything right, so both sides stay NaN-aware.
+can hold NaNs. On typical input that chain roughly halves at each step,
+since pdqsort picks a median-of-3 or ninther pivot, so about 2n comparisons
+stay NaN-aware. A NaN pivot sends everything right, so both sides stay
+NaN-aware. When the chain shrinks slowly (bad pivots, or many NaNs), those
+comparisons are just the NaN-aware ones `slices.Sort` does today, and
+pdqsort's heapsort fallback is the NaN-aware copy.
 pdqsort's recurse-into-the-smaller-side bound still holds: each copy
 recurses only into smaller sides, and the plain copy never calls back, so
 the depth is at most about 2 log₂ n.

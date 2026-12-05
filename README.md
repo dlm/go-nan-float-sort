@@ -63,6 +63,11 @@ faster, and it inflated `fused`'s gain from about 8% to 25% (Intel) and 33%
 to 28 µs). From 100K up nothing is memorized. `BenchmarkDistinct` compares
 one input (k=1) with 64 (k=64).
 
+`experiments/predictor-curve` shows the learning directly: it counts the
+branch misses of each sort (Linux, `perf_event_open`) as one input is
+sorted again and again, against a new input every sort. It's a separate
+module and isn't needed for the change.
+
 ## Results
 
 Go 1.26.10, on AC power, `-count 10`, benchstat. Change in time per sort

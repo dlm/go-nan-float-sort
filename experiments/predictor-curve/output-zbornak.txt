@@ -1,0 +1,338 @@
+# zbornak (Intel Core Ultra X7 358H), go1.26.10, taskset -c 2, 2026-12-04
+# six runs back to back, same binary
+
+# run 1
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   5032 misses   (median of sorts 1-10: 1722)
+  sort     2:   3826 misses   (median of sorts 2-11: 1450)
+  sort     3:   2721 misses   (median of sorts 3-12: 1242)
+  sort     5:   1722 misses   (median of sorts 5-14: 968)
+  sort    10:    879 misses   (median of sorts 10-19: 647)
+  sort    20:    560 misses   (median of sorts 20-29: 540)
+  sort    50:    495 misses   (median of sorts 50-59: 485)
+  sort   100:    430 misses   (median of sorts 100-109: 420)
+  sort   200:     60 misses   (median of sorts 200-209: 19)
+  sort   500:     28 misses   (median of sorts 500-509: 6)
+  sort  1000:      7 misses   (median of sorts 1000-1009: 5)
+  sort  1990:      4 misses   (median of sorts 1990-1999: 4)
+3. then switch to a new input B
+  sort     1:   4732 misses   (median of sorts 1-10: 3181)
+  sort     2:   4189 misses   (median of sorts 2-11: 3074)
+  sort     3:   3649 misses   (median of sorts 3-12: 2940)
+  sort     5:   3181 misses   (median of sorts 5-14: 2796)
+  sort    10:   2735 misses   (median of sorts 10-19: 2552)
+  sort    20:   2400 misses   (median of sorts 20-29: 2377)
+  sort    50:   2205 misses   (median of sorts 50-59: 2200)
+  sort   100:   2105 misses   (median of sorts 100-109: 2096)
+  sort   200:   2024 misses   (median of sorts 200-209: 2036)
+  sort   500:    875 misses   (median of sorts 500-509: 867)
+  sort  1000:    718 misses   (median of sorts 1000-1009: 708)
+  sort  1990:    447 misses   (median of sorts 1990-1999: 451)
+2. control: a new input every sort
+  sort     1:   4836 misses   (median of sorts 1-10: 4736)
+  sort     2:   4773 misses   (median of sorts 2-11: 4729)
+  sort     3:   4739 misses   (median of sorts 3-12: 4675)
+  sort     5:   4471 misses   (median of sorts 5-14: 4598)
+  sort    10:   4647 misses   (median of sorts 10-19: 4617)
+  sort    20:   4704 misses   (median of sorts 20-29: 4619)
+  sort    50:   4478 misses   (median of sorts 50-59: 4592)
+  sort   100:   4602 misses   (median of sorts 100-109: 4600)
+  sort   200:   4529 misses   (median of sorts 200-209: 4590)
+  sort   500:   4607 misses   (median of sorts 500-509: 4557)
+  sort  1000:   4511 misses   (median of sorts 1000-1009: 4568)
+  sort  1990:   4481 misses   (median of sorts 1990-1999: 4570)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.81
+  pass   2: 12.56
+  pass   3: 7.86
+  pass   5: 5.03
+  pass  10: 3.56
+  pass  20: 3.16
+  pass  50: 3.02
+  pass 100: 3.14
+  pass 200: 3.25
+
+# run 2
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   4960 misses   (median of sorts 1-10: 672)
+  sort     2:   3359 misses   (median of sorts 2-11: 351)
+  sort     3:   2138 misses   (median of sorts 3-12: 150)
+  sort     5:    672 misses   (median of sorts 5-14: 11)
+  sort    10:      3 misses   (median of sorts 10-19: 3)
+  sort    20:      6 misses   (median of sorts 20-29: 3)
+  sort    50:      1 misses   (median of sorts 50-59: 1)
+  sort   100:      1 misses   (median of sorts 100-109: 1)
+  sort   200:      0 misses   (median of sorts 200-209: 1)
+  sort   500:      0 misses   (median of sorts 500-509: 0)
+  sort  1000:      0 misses   (median of sorts 1000-1009: 0)
+  sort  1990:      0 misses   (median of sorts 1990-1999: 0)
+3. then switch to a new input B
+  sort     1:   4652 misses   (median of sorts 1-10: 3120)
+  sort     2:   4095 misses   (median of sorts 2-11: 2999)
+  sort     3:   3552 misses   (median of sorts 3-12: 2950)
+  sort     5:   3120 misses   (median of sorts 5-14: 2792)
+  sort    10:   2744 misses   (median of sorts 10-19: 2521)
+  sort    20:   2355 misses   (median of sorts 20-29: 2302)
+  sort    50:   2182 misses   (median of sorts 50-59: 2157)
+  sort   100:   2056 misses   (median of sorts 100-109: 2045)
+  sort   200:   1903 misses   (median of sorts 200-209: 1905)
+  sort   500:    826 misses   (median of sorts 500-509: 817)
+  sort  1000:    511 misses   (median of sorts 1000-1009: 513)
+  sort  1990:    361 misses   (median of sorts 1990-1999: 363)
+2. control: a new input every sort
+  sort     1:   4842 misses   (median of sorts 1-10: 4720)
+  sort     2:   4712 misses   (median of sorts 2-11: 4712)
+  sort     3:   4794 misses   (median of sorts 3-12: 4621)
+  sort     5:   4490 misses   (median of sorts 5-14: 4610)
+  sort    10:   4570 misses   (median of sorts 10-19: 4610)
+  sort    20:   4682 misses   (median of sorts 20-29: 4554)
+  sort    50:   4511 misses   (median of sorts 50-59: 4588)
+  sort   100:   4594 misses   (median of sorts 100-109: 4555)
+  sort   200:   4596 misses   (median of sorts 200-209: 4647)
+  sort   500:   4578 misses   (median of sorts 500-509: 4553)
+  sort  1000:   4472 misses   (median of sorts 1000-1009: 4581)
+  sort  1990:   4540 misses   (median of sorts 1990-1999: 4579)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.50
+  pass   2: 11.53
+  pass   3: 6.03
+  pass   5: 3.69
+  pass  10: 3.06
+  pass  20: 3.25
+  pass  50: 3.16
+  pass 100: 3.25
+  pass 200: 3.17
+
+# run 3
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   5004 misses   (median of sorts 1-10: 1171)
+  sort     2:   3540 misses   (median of sorts 2-11: 820)
+  sort     3:   2414 misses   (median of sorts 3-12: 550)
+  sort     5:   1171 misses   (median of sorts 5-14: 281)
+  sort    10:    158 misses   (median of sorts 10-19: 39)
+  sort    20:      4 misses   (median of sorts 20-29: 4)
+  sort    50:      3 misses   (median of sorts 50-59: 1)
+  sort   100:      1 misses   (median of sorts 100-109: 1)
+  sort   200:      0 misses   (median of sorts 200-209: 0)
+  sort   500:      0 misses   (median of sorts 500-509: 0)
+  sort  1000:      0 misses   (median of sorts 1000-1009: 0)
+  sort  1990:      0 misses   (median of sorts 1990-1999: 0)
+3. then switch to a new input B
+  sort     1:   4773 misses   (median of sorts 1-10: 3257)
+  sort     2:   4185 misses   (median of sorts 2-11: 3171)
+  sort     3:   3706 misses   (median of sorts 3-12: 3071)
+  sort     5:   3257 misses   (median of sorts 5-14: 2979)
+  sort    10:   2916 misses   (median of sorts 10-19: 2712)
+  sort    20:   2637 misses   (median of sorts 20-29: 2577)
+  sort    50:   2460 misses   (median of sorts 50-59: 2434)
+  sort   100:   2362 misses   (median of sorts 100-109: 2350)
+  sort   200:   2281 misses   (median of sorts 200-209: 2281)
+  sort   500:    885 misses   (median of sorts 500-509: 867)
+  sort  1000:    376 misses   (median of sorts 1000-1009: 377)
+  sort  1990:    261 misses   (median of sorts 1990-1999: 260)
+2. control: a new input every sort
+  sort     1:   4918 misses   (median of sorts 1-10: 4690)
+  sort     2:   4729 misses   (median of sorts 2-11: 4676)
+  sort     3:   4742 misses   (median of sorts 3-12: 4667)
+  sort     5:   4471 misses   (median of sorts 5-14: 4620)
+  sort    10:   4582 misses   (median of sorts 10-19: 4606)
+  sort    20:   4745 misses   (median of sorts 20-29: 4591)
+  sort    50:   4536 misses   (median of sorts 50-59: 4563)
+  sort   100:   4608 misses   (median of sorts 100-109: 4599)
+  sort   200:   4579 misses   (median of sorts 200-209: 4596)
+  sort   500:   4581 misses   (median of sorts 500-509: 4549)
+  sort  1000:   4552 misses   (median of sorts 1000-1009: 4584)
+  sort  1990:   4502 misses   (median of sorts 1990-1999: 4602)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.61
+  pass   2: 10.88
+  pass   3: 5.70
+  pass   5: 3.80
+  pass  10: 3.36
+  pass  20: 3.33
+  pass  50: 3.27
+  pass 100: 3.27
+  pass 200: 3.23
+
+# run 4
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   4958 misses   (median of sorts 1-10: 1201)
+  sort     2:   3656 misses   (median of sorts 2-11: 828)
+  sort     3:   2516 misses   (median of sorts 3-12: 570)
+  sort     5:   1201 misses   (median of sorts 5-14: 217)
+  sort    10:    143 misses   (median of sorts 10-19: 74)
+  sort    20:     50 misses   (median of sorts 20-29: 52)
+  sort    50:     39 misses   (median of sorts 50-59: 40)
+  sort   100:     36 misses   (median of sorts 100-109: 37)
+  sort   200:     27 misses   (median of sorts 200-209: 28)
+  sort   500:     13 misses   (median of sorts 500-509: 13)
+  sort  1000:     12 misses   (median of sorts 1000-1009: 13)
+  sort  1990:      8 misses   (median of sorts 1990-1999: 8)
+3. then switch to a new input B
+  sort     1:   4686 misses   (median of sorts 1-10: 2017)
+  sort     2:   3712 misses   (median of sorts 2-11: 1775)
+  sort     3:   2901 misses   (median of sorts 3-12: 1615)
+  sort     5:   2017 misses   (median of sorts 5-14: 1318)
+  sort    10:   1227 misses   (median of sorts 10-19: 1056)
+  sort    20:    967 misses   (median of sorts 20-29: 925)
+  sort    50:    799 misses   (median of sorts 50-59: 787)
+  sort   100:    727 misses   (median of sorts 100-109: 708)
+  sort   200:    608 misses   (median of sorts 200-209: 603)
+  sort   500:    481 misses   (median of sorts 500-509: 480)
+  sort  1000:    394 misses   (median of sorts 1000-1009: 388)
+  sort  1990:    246 misses   (median of sorts 1990-1999: 245)
+2. control: a new input every sort
+  sort     1:   4785 misses   (median of sorts 1-10: 4725)
+  sort     2:   4760 misses   (median of sorts 2-11: 4692)
+  sort     3:   4743 misses   (median of sorts 3-12: 4683)
+  sort     5:   4472 misses   (median of sorts 5-14: 4602)
+  sort    10:   4566 misses   (median of sorts 10-19: 4587)
+  sort    20:   4734 misses   (median of sorts 20-29: 4602)
+  sort    50:   4475 misses   (median of sorts 50-59: 4560)
+  sort   100:   4595 misses   (median of sorts 100-109: 4613)
+  sort   200:   4572 misses   (median of sorts 200-209: 4622)
+  sort   500:   4630 misses   (median of sorts 500-509: 4556)
+  sort  1000:   4457 misses   (median of sorts 1000-1009: 4559)
+  sort  1990:   4543 misses   (median of sorts 1990-1999: 4560)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.77
+  pass   2: 9.50
+  pass   3: 5.31
+  pass   5: 3.72
+  pass  10: 3.17
+  pass  20: 3.28
+  pass  50: 3.17
+  pass 100: 3.33
+  pass 200: 3.20
+
+# run 5
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   4960 misses   (median of sorts 1-10: 1030)
+  sort     2:   3600 misses   (median of sorts 2-11: 691)
+  sort     3:   2404 misses   (median of sorts 3-12: 400)
+  sort     5:   1030 misses   (median of sorts 5-14: 120)
+  sort    10:     69 misses   (median of sorts 10-19: 13)
+  sort    20:      6 misses   (median of sorts 20-29: 7)
+  sort    50:      7 misses   (median of sorts 50-59: 7)
+  sort   100:      4 misses   (median of sorts 100-109: 6)
+  sort   200:      5 misses   (median of sorts 200-209: 6)
+  sort   500:      4 misses   (median of sorts 500-509: 4)
+  sort  1000:      5 misses   (median of sorts 1000-1009: 4)
+  sort  1990:      4 misses   (median of sorts 1990-1999: 4)
+3. then switch to a new input B
+  sort     1:   4661 misses   (median of sorts 1-10: 3073)
+  sort     2:   4094 misses   (median of sorts 2-11: 2942)
+  sort     3:   3559 misses   (median of sorts 3-12: 2830)
+  sort     5:   3073 misses   (median of sorts 5-14: 2702)
+  sort    10:   2702 misses   (median of sorts 10-19: 2510)
+  sort    20:   2444 misses   (median of sorts 20-29: 2341)
+  sort    50:   2158 misses   (median of sorts 50-59: 2141)
+  sort   100:   2084 misses   (median of sorts 100-109: 2069)
+  sort   200:   1980 misses   (median of sorts 200-209: 1980)
+  sort   500:   1876 misses   (median of sorts 500-509: 1866)
+  sort  1000:    605 misses   (median of sorts 1000-1009: 603)
+  sort  1990:    507 misses   (median of sorts 1990-1999: 504)
+2. control: a new input every sort
+  sort     1:   4813 misses   (median of sorts 1-10: 4714)
+  sort     2:   4714 misses   (median of sorts 2-11: 4706)
+  sort     3:   4772 misses   (median of sorts 3-12: 4674)
+  sort     5:   4405 misses   (median of sorts 5-14: 4619)
+  sort    10:   4706 misses   (median of sorts 10-19: 4619)
+  sort    20:   4711 misses   (median of sorts 20-29: 4591)
+  sort    50:   4514 misses   (median of sorts 50-59: 4549)
+  sort   100:   4594 misses   (median of sorts 100-109: 4572)
+  sort   200:   4544 misses   (median of sorts 200-209: 4599)
+  sort   500:   4626 misses   (median of sorts 500-509: 4553)
+  sort  1000:   4543 misses   (median of sorts 1000-1009: 4556)
+  sort  1990:   4457 misses   (median of sorts 1990-1999: 4554)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.11
+  pass   2: 13.02
+  pass   3: 7.56
+  pass   5: 4.94
+  pass  10: 3.41
+  pass  20: 3.39
+  pass  50: 3.28
+  pass 100: 3.38
+  pass 200: 3.12
+
+# run 6
+counter-read overhead: median 0 misses
+
+n=1000, about 70020 branches per sort
+
+1. same input A, sorted again and again
+  sort     1:   4868 misses   (median of sorts 1-10: 1180)
+  sort     2:   3585 misses   (median of sorts 2-11: 857)
+  sort     3:   2382 misses   (median of sorts 3-12: 620)
+  sort     5:   1180 misses   (median of sorts 5-14: 304)
+  sort    10:    244 misses   (median of sorts 10-19: 95)
+  sort    20:     57 misses   (median of sorts 20-29: 54)
+  sort    50:     40 misses   (median of sorts 50-59: 43)
+  sort   100:     54 misses   (median of sorts 100-109: 39)
+  sort   200:     34 misses   (median of sorts 200-209: 34)
+  sort   500:     30 misses   (median of sorts 500-509: 31)
+  sort  1000:     16 misses   (median of sorts 1000-1009: 16)
+  sort  1990:      5 misses   (median of sorts 1990-1999: 5)
+3. then switch to a new input B
+  sort     1:   4725 misses   (median of sorts 1-10: 3160)
+  sort     2:   4196 misses   (median of sorts 2-11: 3027)
+  sort     3:   3681 misses   (median of sorts 3-12: 2889)
+  sort     5:   3160 misses   (median of sorts 5-14: 2742)
+  sort    10:   2668 misses   (median of sorts 10-19: 2474)
+  sort    20:   2348 misses   (median of sorts 20-29: 2332)
+  sort    50:   2149 misses   (median of sorts 50-59: 2152)
+  sort   100:   2030 misses   (median of sorts 100-109: 2024)
+  sort   200:   1916 misses   (median of sorts 200-209: 1920)
+  sort   500:   1823 misses   (median of sorts 500-509: 1823)
+  sort  1000:    546 misses   (median of sorts 1000-1009: 550)
+  sort  1990:    320 misses   (median of sorts 1990-1999: 320)
+2. control: a new input every sort
+  sort     1:   4904 misses   (median of sorts 1-10: 4738)
+  sort     2:   4738 misses   (median of sorts 2-11: 4723)
+  sort     3:   4785 misses   (median of sorts 3-12: 4703)
+  sort     5:   4447 misses   (median of sorts 5-14: 4612)
+  sort    10:   4587 misses   (median of sorts 10-19: 4625)
+  sort    20:   4650 misses   (median of sorts 20-29: 4641)
+  sort    50:   4508 misses   (median of sorts 50-59: 4593)
+  sort   100:   4614 misses   (median of sorts 100-109: 4614)
+  sort   200:   4594 misses   (median of sorts 200-209: 4606)
+  sort   500:   4574 misses   (median of sorts 500-509: 4578)
+  sort  1000:   4543 misses   (median of sorts 1000-1009: 4579)
+  sort  1990:   4493 misses   (median of sorts 1990-1999: 4570)
+
+4. n=16, rotating through 64 inputs: average misses per sort in each pass
+  pass   1: 24.64
+  pass   2: 12.17
+  pass   3: 6.77
+  pass   5: 4.23
+  pass  10: 3.83
+  pass  20: 3.44
+  pass  50: 3.09
+  pass 100: 3.08
+  pass 200: 3.08

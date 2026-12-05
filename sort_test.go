@@ -161,9 +161,11 @@ var inputs = []input{
 // distinct returns how many different inputs a benchmark of size n
 // rotates through, one per sort: enough that the branch predictor can't
 // memorize them (see BenchmarkDistinct), within about 1M elements in total.
-// From 100K up, nothing is memorized, so one is enough.
+// At n=16 the predictor learns all of 64 inputs, and misses only level off
+// from about 16K (experiments/predictor-curve). From 100K up, nothing is
+// memorized, so one is enough.
 func distinct(n int) int {
-	return max(1, min(64, (1<<20)/max(n, 1)))
+	return max(1, min(16384, (1<<20)/max(n, 1)))
 }
 
 func BenchmarkFloat64(b *testing.B) {

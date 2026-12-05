@@ -41,7 +41,7 @@ The change would go in `sort/gen_sort_variants.go`. It would add `pdqsortPlainOr
 
 In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power.
 
-Each benchmark rotates through up to 64 different inputs, one per sort. With a single repeated input, the branch predictor learns it: at n=1K, `slices.Sort` gets about 4x faster, and this change's gain goes from about 9% to about 25% (Intel). `BenchmarkDistinct` in the repository shows both. From 100K elements up, nothing is learned and the results match.
+I found that when repeatedly sorting the same input of fewer than 100K elements, it seems that the branch predictor learns the sort's branching pattern, which inflates both the speed and the gain of `fused-float`. To address this, each benchmark rotates through up to 64 different inputs, one per sort. `BenchmarkDistinct` in the repository provides experimental data for this finding. I am writing it up in more detail; I'll add a link when it's done.
 
 Intel Core Ultra X7 358H (linux/amd64):
 

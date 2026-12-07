@@ -34,7 +34,7 @@ program() {
 	} >"$dir/$name/main.go"
 }
 
-sets=("int" "float64" "celsius" "int float64 string" "int int32 uint8 float64 float32 string")
+sets=("int" "float64" "celsius" "string" "int float64 string" "int int32 uint8 float64 float32 string")
 printf '%-40s %8s %8s %12s\n' "types" "std" "fused" "fused-float"
 for set in "${sets[@]}"; do
 	tag=${set// /-}

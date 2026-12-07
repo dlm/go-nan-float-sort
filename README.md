@@ -55,8 +55,10 @@ type, float32, and non-float types.
 
 ## Benchmark inputs
 
-Each float64 benchmark rotates through up to 64 different inputs, one per
-sort, about 1M elements in total. Sorting the same input over and over lets
+Each float64 benchmark rotates through up to 16,384 different inputs, one
+per sort, about 1M elements in total. At n=16 the predictor still learns 64
+inputs, and its misses only level off from about 16K
+(`experiments/predictor-curve`). Sorting the same input over and over lets
 the branch predictor memorize it: at n=1K that makes `slices.Sort` about 4x
 faster, and it inflated `fused`'s gain from about 8% to 25% (Intel) and 33%
 (M1). On the M1 it also made `slices.Sort` bimodal (12 µs floor, samples up

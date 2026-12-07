@@ -44,22 +44,28 @@ func SortFused[S ~[]E, E cmp.Ordered](x S) {
 // compiles to plain < anyway, so they go straight to the plain copy and
 // never link the NaN-aware one.
 //
-// The float test folds per shape: a float's 1 is not stored as the
-// integer 1. Strings (16 bytes) never reach the conversion. A type switch
-// on E does not fold: it goes through the shape's dictionary.
+// The test folds per shape. mayBeNaN is false only when E provably
+// isn't a float: floats are only 4 or 8 bytes, and no float stores 1 as
+// the integer 1. Anything it can't rule out takes the NaN-aware copy,
+// which is correct for any type. On 32-bit platforms that includes
+// strings (8 bytes there), which link both copies: no test on a string
+// folds, since it reads a pointer or concatenates at run time. A type
+// switch on E does not fold: it goes through the shape's dictionary.
 func SortFusedFloat[S ~[]E, E cmp.Ordered](x S) {
 	n := len(x)
 	limit := bits.Len(uint(n))
-	isFloat := false
+	mayBeNaN := false
+	// Floats are only 4 or 8 bytes (the spec fixes their sizes). A new float
+	// type of another size would fall through to the plain copy: add a case.
 	switch unsafe.Sizeof(*new(E)) {
 	case 4:
 		one := E('\x01')
-		isFloat = *(*uint32)(unsafe.Pointer(&one)) != 1
+		mayBeNaN = *(*uint32)(unsafe.Pointer(&one)) != 1
 	case 8:
 		one := E('\x01')
-		isFloat = *(*uint64)(unsafe.Pointer(&one)) != 1
+		mayBeNaN = *(*uint64)(unsafe.Pointer(&one)) != 1
 	}
-	if isFloat {
+	if mayBeNaN {
 		pdqsortAware(x, 0, n, limit)
 		return
 	}

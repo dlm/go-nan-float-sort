@@ -60,9 +60,10 @@ per sort, about 1M elements in total. At n=16 the predictor still learns 64
 inputs, and its misses only level off from about 16K
 (`experiments/predictor-curve`). Sorting the same input over and over lets
 the branch predictor memorize it: at n=1K that makes `slices.Sort` about 4x
-faster, and it inflated `fused`'s gain from about 8% to 25% (Intel) and 33%
-(M1). On the M1 it also made `slices.Sort` bimodal (12 µs floor, samples up
-to 28 µs). From 100K up nothing is memorized. `BenchmarkDistinct` compares
+faster on Intel and 2–4x on the M1, and it inflates `fused`'s gain from
+about 8% to 22% (Intel) and 47% (M1). On the M1 it also makes `slices.Sort`
+bimodal (12 µs floor, samples up to 19 µs), so the gain there swings with
+the mode. From 100K up nothing is memorized. `BenchmarkDistinct` compares
 one input (k=1) with 64 (k=64).
 
 `experiments/predictor-curve` shows the learning directly: it counts the
@@ -109,19 +110,21 @@ comparison. Every plain function is smaller for int64 (`partition` 395
 bytes against 427), while the NaN-aware copies match `slices` exactly. Part of the float gain is the same overhead.
 
 Side-by-side copies in one test binary are also sensitive to code layout,
-so final numbers should compare a stock and a patched toolchain.
+so final numbers should compare a stock and a patched standard library.
 
 Sort-code bytes (`./sizes.sh`):
 
-| types sorted | std | fused | fused-float |
-|---|---|---|---|
-| int | 3,632 | 7,130 | 3,577 |
-| float64 | 4,033 | 7,820 | 7,923 |
-| int, float64, string | 14,941 | 29,252 | 18,581 |
-| int, int32, uint8, float64, float32, string | 26,145 | 51,239 | 33,583 |
+| types sorted                                |    std |  fused | fused-float |
+|---------------------------------------------|-------:|-------:|------------:|
+| int                                         |  3,632 |  7,130 |       3,577 |
+| float64                                     |  4,033 |  7,820 |       7,923 |
+| int, float64, string                        | 14,941 | 29,252 |      18,581 |
+| int, int32, uint8, float64, float32, string | 26,145 | 51,239 |      33,583 |
 
 `fused` doubles the sort code for every type; `fused-float` adds about 3.9 KB
-per float type and nothing for others.
+per float type and nothing for others. On 32-bit platforms strings are 8
+bytes, so they link both copies too (`GOARCH=386 ./sizes.sh`: 12,519 bytes
+against 6,363).
 
 ## Telling floats apart at compile time
 

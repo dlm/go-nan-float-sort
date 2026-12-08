@@ -16,7 +16,7 @@ rm -rf "$dir"
 
 pkg=github.com/dlm/go-nan-float-sort
 funcs='insertionSort|siftDown|heapSort|pdqsort|partition|partitionEqual|partialInsertionSort|breakPatterns|choosePivot|order2|median|medianAdjacent|reverseRange|swapRange|stable|symMerge|rotate'
-pattern="\\.(($funcs)(Ordered|Aware|Plain)|Sort(Prepass|Fused|FusedFloat)?)\\["
+pattern="\\.(($funcs)(Ordered|Aware|Plain)(From)?|Sort(Prepass|Fused|FusedFloat)?)\\["
 
 # program <name> <import> <sort func> <types...>
 program() {

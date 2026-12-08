@@ -122,7 +122,9 @@ func pdqsortAware[E cmp.Ordered](data []E, a, b, limit int) {
 			// sort it with plain <. Only the left side can still hold NaNs.
 			if leftLen < rightLen {
 				pdqsortAware(data, a, mid, limit)
-				pdqsortPlain(data, mid+1, b, limit)
+				// Continue on the right as the loop would, with the
+				// flags from this partition.
+				pdqsortPlainFrom(data, mid+1, b, limit, leftLen >= balanceThreshold, wasPartitioned)
 				return
 			}
 			wasBalanced = rightLen >= balanceThreshold

@@ -192,7 +192,8 @@ func BenchmarkFloat64(b *testing.B) {
 	}
 }
 
-// BenchmarkInt64 should show no change: for ints cmp.Less is plain <.
+// BenchmarkInt64 sorts ints, where cmp.Less's NaN checks fold away, so any
+// change comes from the rest of its cost (see README.md).
 func BenchmarkInt64(b *testing.B) {
 	r := rand.New(rand.NewPCG(1, 2))
 	src := make([]int64, 100_000)

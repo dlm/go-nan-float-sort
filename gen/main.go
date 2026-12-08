@@ -5,7 +5,7 @@
 //   - aware_gen.go: the file as is (cmp.Less), functions suffixed Aware,
 //     plus the hand-off of NaN-free partitions to the plain copy.
 //   - plain_gen.go: every cmp.Less(a, b) replaced by (a < b), functions
-//     suffixed Plain.
+//     suffixed Plain, and pdqsortPlainFrom, which can continue a sort.
 package main
 
 import (
@@ -105,7 +105,9 @@ func handOffNaNFree(code string) string {
 			// sort it with plain <. Only the left side can still hold NaNs.
 			if leftLen < rightLen {
 				pdqsortAware(data, a, mid, limit)
-				pdqsortPlain(data, mid+1, b, limit)
+				// Continue on the right as the loop would, with the
+				// flags from this partition.
+				pdqsortPlainFrom(data, mid+1, b, limit, leftLen >= balanceThreshold, wasPartitioned)
 				return
 			}
 			wasBalanced = rightLen >= balanceThreshold
@@ -113,6 +115,34 @@ func handOffNaNFree(code string) string {
 			b = mid
 			continue
 		}
+`, 1)
+}
+
+// continuable splits pdqsortPlain so that pdqsortAware can hand it the
+// larger side of a partition with the loop's state (wasBalanced and
+// wasPartitioned), not a fresh start. pdqsortPlain keeps its signature and
+// starts both flags true, as before.
+func continuable(code string) string {
+	const head = `func pdqsortPlain[E cmp.Ordered](data []E, a, b, limit int) {
+	const maxInsertion = 12
+
+	var (
+		wasBalanced    = true // whether the last partitioning was reasonably balanced
+		wasPartitioned = true // whether the slice was already partitioned
+	)
+`
+	if strings.Count(code, head) != 1 {
+		fail("plain: pdqsortPlain head not found")
+	}
+	return strings.Replace(code, head, `func pdqsortPlain[E cmp.Ordered](data []E, a, b, limit int) {
+	pdqsortPlainFrom(data, a, b, limit, true, true)
+}
+
+// pdqsortPlainFrom is pdqsortPlain continuing a sort: wasBalanced is whether
+// the last partitioning was reasonably balanced, and wasPartitioned whether
+// the slice was already partitioned.
+func pdqsortPlainFrom[E cmp.Ordered](data []E, a, b, limit int, wasBalanced, wasPartitioned bool) {
+	const maxInsertion = 12
 `, 1)
 }
 
@@ -140,5 +170,5 @@ func main() {
 	}
 	src := string(b)
 	write("aware_gen.go", handOffNaNFree(body(src, "Aware")))
-	write("plain_gen.go", plainLess(body(src, "Plain")))
+	write("plain_gen.go", continuable(plainLess(body(src, "Plain"))))
 }

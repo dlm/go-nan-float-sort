@@ -60,12 +60,14 @@ func heapSortPlain[E cmp.Ordered](data []E, a, b int) {
 // Rust implementation: https://docs.rs/pdqsort/latest/pdqsort/
 // limit is the number of allowed bad (very unbalanced) pivots before falling back to heapsort.
 func pdqsortPlain[E cmp.Ordered](data []E, a, b, limit int) {
-	const maxInsertion = 12
+	pdqsortPlainFrom(data, a, b, limit, true, true)
+}
 
-	var (
-		wasBalanced    = true // whether the last partitioning was reasonably balanced
-		wasPartitioned = true // whether the slice was already partitioned
-	)
+// pdqsortPlainFrom is pdqsortPlain continuing a sort: wasBalanced is whether
+// the last partitioning was reasonably balanced, and wasPartitioned whether
+// the slice was already partitioned.
+func pdqsortPlainFrom[E cmp.Ordered](data []E, a, b, limit int, wasBalanced, wasPartitioned bool) {
+	const maxInsertion = 12
 
 	for {
 		length := b - a

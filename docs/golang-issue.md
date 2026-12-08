@@ -38,7 +38,7 @@ The change would go in `sort/gen_sort_variants.go`. It would add `pdqsortPlainOr
 
 ### Results
 
-In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched toolchain instead.
+In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
 
 I found that when repeatedly sorting the same input of fewer than 100K elements, it seems that the branch predictor learns the sort's branching pattern, which inflates both the speed and the gain of `fused-float`. To address this, each benchmark rotates through up to 16,384 different inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository provides experimental data for this finding. I am writing it up in more detail; I'll add a link when it's done.
 
@@ -108,9 +108,9 @@ Int64/random/n=100000-10                 5.604m ± 1%   5.468m ± 0%   -2.43% (p
 geomean                                  124.5µ        119.5µ        -4.04%
 ```
 
-Ints get faster too: `BenchmarkInt64` (random, n=100K) takes 2–4% less time with the change, because the float test sends them straight to the plain copy. So the NaN checks fold away for ints, but not all of `cmp.Less`'s cost does. Inside generic code, a load of its dictionary and a nil check of it stay on every comparison. For int64, `partitionOrdered` is 427 bytes of code and the plain copy's is 395. Part of the float gain is probably the same overhead.
+Ints get faster too. `BenchmarkInt64` (random, n=100K) takes 2–4% less time with the change because the float test sends ints straight to the plain copy. The NaN checks already fold away for ints, but not all of `cmp.Less`'s cost does: inside generic code, a load from the sort's dictionary and a nil check of it stay on every comparison. For int64, `partitionOrdered` is 427 bytes of code and the plain copy's is 395. Part of the float gain is probably the same overhead.
 
-I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`. It gains about as much on random input, but it slows sorted and reversed input, by up to 8% on Intel and 38% on M1. pdqsort already handles those in about one pass, and the extra pass isn't vectorized.
+I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`. It gains about as much on random input, but it slows sorted and reversed input by up to 8% on Intel and 38% on M1. `pdqsort` already handles those in about one pass, and the extra pass isn't vectorized.
 
 ### Code size
 
@@ -154,7 +154,7 @@ The float test has some shortcomings. On 32-bit platforms strings are 8 bytes, s
 | int, float64, string                        | 14,941 |             29,252 |          18,581 |
 | int, int32, uint8, float64, float32, string | 26,145 |             51,239 |          33,583 |
 
-With the float test, each float type adds about 3.9 KB, and speed on floats is the same with or without it (within about 1%, and 3% at most). Non-float types keep a single copy, slightly smaller than today's because the plain copy has no dictionary load.  Full discussion is out of the scope of this issue, but I am happy to provide more detail upon request.
+With the float test, each float type adds about 3.9 KB, and speed on floats is the same with or without it (within about 1%, and 3% at most). Non-float types keep a single copy, slightly smaller than today's because the plain copy has no dictionary load (see the `BenchmarkInt64` paragraph in the "Results" section above).
 
 I tried two other tests. A type switch on `any(*new(E))` doesn't fold, because it reads the shape's dictionary. Arithmetic tests such as `f+1 == f` at 2^54 do fold, but need dozens of lines, because `cmp.Ordered` allows only `+`.
 

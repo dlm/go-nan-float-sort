@@ -1,4 +1,7 @@
 .direnv/
 *.test
 *.pprof
-results/
+# Only the current run per machine is published.
+results/*
+!results/bench-zbornak.txt
+!results/bench-tanner.txt

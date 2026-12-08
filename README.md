@@ -60,10 +60,10 @@ per sort, about 1M elements in total. At n=16 the predictor still learns 64
 inputs, and its misses only level off from about 16K
 (`experiments/predictor-curve`). Sorting the same input over and over lets
 the branch predictor memorize it: at n=1K that makes `slices.Sort` about 4x
-faster on Intel and 2–4x on the M1, and it inflates `fused`'s gain from
-about 8% to 22% (Intel) and 47% (M1). On the M1 it also makes `slices.Sort`
-bimodal (12 µs floor, samples up to 19 µs), so the gain there swings with
-the mode. From 100K up nothing is memorized. `BenchmarkDistinct` compares
+faster on Intel and about 3x on the M1, and it inflates `fused`'s gain
+from about 11% to 26% (Intel) and from 7% to 36% (M1). On the M1 it also
+makes `slices.Sort` bimodal (12 µs floor, samples up to 16 µs), so the gain
+there swings with the mode. From 100K up nothing is memorized. `BenchmarkDistinct` compares
 one input (k=1) with 64 (k=64).
 
 `experiments/predictor-curve` shows the learning directly: it counts the
@@ -79,35 +79,39 @@ change.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
-| input          | prepass               | fused                 | fused-float          |
-|----------------|-----------------------|-----------------------|----------------------|
-| random         | −7 / −10 / −13 / −11% | ~ / −10 / −10 / −11%  | −2 / −8 / −9 / −11%  |
-| sorted         | ~ / +4 / +8 / −4%     | ~ / ~ / ~ / −1%       | ~ / ~ / ~ / −1%      |
-| reversed       | −15 / +6 / +4 / −5%   | −9 / ~ / ~ / ~        | −8 / ~ / ~ / ~       |
-| few-unique     | −8 / −12 / −13 / −10% | −3 / −9 / −10 / −8%   | −2 / −9 / −10 / −8%  |
-| random, 1% NaN | −9 / −13 / −13 / −14% | −4 / −10 / −10 / −13% | −3 / −9 / −10 / −13% |
+| input          | prepass                | fused                 | fused-float           |
+|----------------|------------------------|-----------------------|-----------------------|
+| random         | −8 / −12 / −14 / −13%  | ~ / −10 / −12 / −13%  | −3 / −10 / −12 / −14% |
+| sorted         | ~ / +8 / +8 / −4%      | ~ / ~ / ~ / ~         | +2 / ~ / +2 / ~       |
+| reversed       | −13 / +3 / +2 / −5%    | −6 / ~ / −3 / −0.9%   | −8 / ~ / −3 / ~       |
+| few-unique     | −8 / −13 / −15 / −13%  | −4 / −9 / −11 / −9%   | −3 / −10 / −10 / −8%  |
+| random, 1% NaN | −10 / −14 / −15 / −15% | −3 / −12 / −13 / −13% | −3 / −11 / −13 / −14% |
 
 Apple M1 Pro (darwin/arm64):
 
-| input          | prepass                | fused              | fused-float             |
-|----------------|------------------------|--------------------|-------------------------|
-| random         | −4 / −8 / −9 / −9%     | −1 / −7 / −7 / −9% | −1 / −7 / −7 / −10%     |
-| sorted         | +38 / +17 / +18 / +17% | −0.4 / ~ / ~ / ~   | +3 / ~ / ~ / ~          |
-| reversed       | −15 / +14 / +9 / +13%  | −13 / ~ / −4 / ~   | −13 / +0.2 / −3 / +0.6% |
-| few-unique     | −4 / −9 / −8 / −8%     | −2 / −6 / −6 / −6% | −2 / −7 / −6 / −7%      |
-| random, 1% NaN | −5 / −9 / −10 / −9%    | −2 / −7 / −8 / −9% | −1 / −6 / −7 / −9%      |
+| input          | prepass                | fused              | fused-float           |
+|----------------|------------------------|--------------------|-----------------------|
+| random         | −4 / −8 / −9 / −10%    | −1 / −7 / −8 / −8% | −1 / −7 / −8 / −8%    |
+| sorted         | +42 / +16 / +12 / +17% | +0.9 / −1 / −5 / ~ | +4 / −1 / −5 / ~      |
+| reversed       | −14 / +14 / +12 / +13% | −14 / ~ / −1 / −3% | −13 / +1 / −0.3 / −3% |
+| few-unique     | −4 / −9 / −8 / −8%     | −2 / −6 / −6 / −7% | −2 / −6 / −6 / −6%    |
+| random, 1% NaN | −4 / −10 / −10 / −9%   | −2 / −7 / −8 / −9% | −2 / −7 / −8 / −6%    |
 
 `prepass` slows down sorted and reversed input, by up to 8% on Intel and
-38% on M1: pdqsort already handles those in about one pass, and Go does not
+42% on M1: pdqsort already handles those in about one pass, and Go does not
 vectorize the extra one. `fused` keeps most of the gain on random input
 without that regression.
 
-`BenchmarkInt64` is 2–4% faster for every variant because ints end up in
-the plain copy, and `<` is cheaper than `cmp.Less` even for ints.
-`cmp.Less` is generic: inlined into the generic sort, its NaN checks fold
-away, but the load of its dictionary and a nil check of it stay, on every
-comparison. Most plain functions are smaller for int64 (`partition` 395
-bytes against 427), while the NaN-aware copies match `slices` exactly. Part of the float gain is the same overhead.
+On the M1, `BenchmarkInt64` is about 3% faster for every variant because
+ints end up in the plain copy, and `<` is cheaper than `cmp.Less` even for
+ints. `cmp.Less` is generic: inlined into the generic sort, its NaN checks
+fold away, but the load of its dictionary and a nil check of it stay, on
+every comparison. Most plain functions are smaller for int64 (`partition`
+395 bytes against 427), while the NaN-aware copies match `slices` exactly.
+Part of the float gain is probably the same overhead. On Intel, ints were
+3–4% faster until the plain loop (`pdqsortPlainFrom`) took the hand-off
+flags as parameters, which grew it from 1,078 bytes to 1,209; now they're
+level.
 
 Side-by-side copies in one test binary are also sensitive to code layout,
 so final numbers should compare a stock and a patched standard library.

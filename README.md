@@ -78,36 +78,35 @@ change.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
-| input | prepass | fused | fused-float |
-|---|---|---|---|
-| random | −21 / −11 / −12 / −12% | −11 / −11 / −11 / −12% | −10 / −9 / −10 / −11% |
-| sorted | ~ / +9 / +6 / −5% | ~ / ~ / −4 / ~ | ~ / ~ / −3 / ~ |
-| reversed | −13 / +12 / +3 / −6% | −8 / ~ / ~ / ~ | −7 / ~ / ~ / ~ |
-| few-unique | −23 / −13 / −12 / −10% | −14 / −9 / −8 / −8% | −11 / −9 / −8 / −8% |
-| random, 1% NaN | −20 / −13 / −14 / −12% | −10 / −11 / −12 / −11% | −10 / −11 / −12 / −12% |
+| input          | prepass               | fused                 | fused-float          |
+|----------------|-----------------------|-----------------------|----------------------|
+| random         | −7 / −10 / −13 / −11% | ~ / −10 / −10 / −11%  | −2 / −8 / −9 / −11%  |
+| sorted         | ~ / +4 / +8 / −4%     | ~ / ~ / ~ / −1%       | ~ / ~ / ~ / −1%      |
+| reversed       | −15 / +6 / +4 / −5%   | −9 / ~ / ~ / ~        | −8 / ~ / ~ / ~       |
+| few-unique     | −8 / −12 / −13 / −10% | −3 / −9 / −10 / −8%   | −2 / −9 / −10 / −8%  |
+| random, 1% NaN | −9 / −13 / −13 / −14% | −4 / −10 / −10 / −13% | −3 / −9 / −10 / −13% |
 
 Apple M1 Pro (darwin/arm64):
 
-| input | prepass | fused | fused-float |
-|---|---|---|---|
-| random | −6 / −9 / −9 / −9% | −7 / −8 / −8 / −9% | −7 / −8 / −8 / −9% |
-| sorted | +38 / +17 / +21 / +17% | −0.5 / ~ / ~ / ~ | +2 / ~ / ~ / ~ |
-| reversed | −14 / +14 / +9 / +13% | −12 / ~ / −4 / ~ | −12 / ~ / ~ / ~ |
-| few-unique | −7 / −11 / −8 / −7% | −8 / −9 / −6 / −6% | −7 / −9 / −6 / −6% |
-| random, 1% NaN | −7 / −9 / −9 / −9% | −7 / −7 / −8 / −9% | −6 / −7 / −8 / −9% |
+| input          | prepass                | fused              | fused-float             |
+|----------------|------------------------|--------------------|-------------------------|
+| random         | −4 / −8 / −9 / −9%     | −1 / −7 / −7 / −9% | −1 / −7 / −7 / −10%     |
+| sorted         | +38 / +17 / +18 / +17% | −0.4 / ~ / ~ / ~   | +3 / ~ / ~ / ~          |
+| reversed       | −15 / +14 / +9 / +13%  | −13 / ~ / −4 / ~   | −13 / +0.2 / −3 / +0.6% |
+| few-unique     | −4 / −9 / −8 / −8%     | −2 / −6 / −6 / −6% | −2 / −7 / −6 / −7%      |
+| random, 1% NaN | −5 / −9 / −10 / −9%    | −2 / −7 / −8 / −9% | −1 / −6 / −7 / −9%      |
 
-`prepass` slows down sorted and reversed input, by up to 12% on Intel and
+`prepass` slows down sorted and reversed input, by up to 8% on Intel and
 38% on M1: pdqsort already handles those in about one pass, and Go does not
-vectorize the extra one. `fused` keeps the gain on random input without that
-regression, at every size.
+vectorize the extra one. `fused` keeps most of the gain on random input
+without that regression.
 
-`BenchmarkInt64` is 3–4% faster for every variant (on Intel, in one of two
-runs) because ints end up in the plain copy, and `<` is cheaper than
-`cmp.Less` even for ints. `cmp.Less` is generic: inlined into the generic
-sort, its NaN checks fold away, but the load of its dictionary and a nil
-check of it stay, on every comparison. Every plain function is smaller
-for int64 (`partition` 395 bytes against 427), while the NaN-aware copies
-match `slices` exactly. Part of the float gain is the same overhead.
+`BenchmarkInt64` is 2–4% faster for every variant because ints end up in
+the plain copy, and `<` is cheaper than `cmp.Less` even for ints.
+`cmp.Less` is generic: inlined into the generic sort, its NaN checks fold
+away, but the load of its dictionary and a nil check of it stay, on every
+comparison. Every plain function is smaller for int64 (`partition` 395
+bytes against 427), while the NaN-aware copies match `slices` exactly. Part of the float gain is the same overhead.
 
 Side-by-side copies in one test binary are also sensitive to code layout,
 so final numbers should compare a stock and a patched toolchain.

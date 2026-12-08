@@ -106,7 +106,7 @@ without that regression.
 the plain copy, and `<` is cheaper than `cmp.Less` even for ints.
 `cmp.Less` is generic: inlined into the generic sort, its NaN checks fold
 away, but the load of its dictionary and a nil check of it stay, on every
-comparison. Every plain function is smaller for int64 (`partition` 395
+comparison. Most plain functions are smaller for int64 (`partition` 395
 bytes against 427), while the NaN-aware copies match `slices` exactly. Part of the float gain is the same overhead.
 
 Side-by-side copies in one test binary are also sensitive to code layout,
@@ -116,15 +116,15 @@ Sort-code bytes (`./sizes.sh`):
 
 | types sorted                                |    std |  fused | fused-float |
 |---------------------------------------------|-------:|-------:|------------:|
-| int                                         |  3,632 |  7,130 |       3,577 |
-| float64                                     |  4,033 |  7,820 |       7,923 |
-| int, float64, string                        | 14,941 | 29,252 |      18,581 |
-| int, int32, uint8, float64, float32, string | 26,145 | 51,239 |      33,583 |
+| int                                         |  3,632 |  7,268 |       3,664 |
+| float64                                     |  4,033 |  7,943 |       8,046 |
+| int, float64, string                        | 14,941 | 29,640 |      18,866 |
+| int, int32, uint8, float64, float32, string | 26,145 | 51,994 |      34,154 |
 
-`fused` doubles the sort code for every type; `fused-float` adds about 3.9 KB
-per float type and nothing for others. On 32-bit platforms strings are 8
-bytes, so they link both copies too (`GOARCH=386 ./sizes.sh`: 12,519 bytes
-against 6,363).
+`fused` doubles the sort code for every type; `fused-float` adds about 4 KB
+per float type, and other types stay within 2% of `std`. On 32-bit
+platforms strings are 8 bytes, so they link both copies too
+(`GOARCH=386 ./sizes.sh`: 12,604 bytes against 6,363).
 
 ## Telling floats apart at compile time
 

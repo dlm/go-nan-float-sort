@@ -2,11 +2,11 @@ Title: slices: Sort on floats does NaN checks in every comparison; most could us
 
 ### Summary
 
-On float element types, `slices.Sort` (and so `sort.Float64s`, which calls it) compares with `cmp.Less`, which checks both operands for NaN on every call. That is three compares and five branches where `<` needs one of each. For ints and strings the checks fold away, so only floats pay.
+On float element types, `slices.Sort` (and so `sort.Float64s`, which calls it) compares with `cmp.Less`, which checks both operands for NaN on every call. On amd64 that is three compares and five branches where `<` needs one of each. For ints and strings the checks fold away, so only floats pay.
 
 Observe that after one partition around a non-NaN pivot, nothing right of the pivot can be NaN. That is, for any non-NaN `p`, `cmp.Less(NaN, p)` is true, so all NaNs go left. So `pdqsortOrdered` could hand every partition right of a non-NaN pivot to a copy that compares with plain `<`. Only the leftmost chain of partitions can still hold NaNs. On typical inputs that chain roughly halves at each step, so about 2n comparisons stay NaN-aware. When it shrinks slowly (bad pivots, or many NaNs), those comparisons are just the NaN-aware ones `slices.Sort` does today. The order is unchanged (NaNs first, then the rest as today).
 
-On random float64 I found that an implementation that uses that observation takes 8–11% less time from n=1K to 10M on Intel, and 7–10% on an M1 Pro. With 1% NaNs or few unique values it's 8–13% on Intel and 6–9% on M1. At n=16 the gain is 1–3%. Sorted and reversed input is mostly level.
+On random float64 I found that an implementation that uses that observation takes 8–11% less time from n=1K to 10M on Intel, and 7–10% on an M1 Pro. With 1% NaNs or few unique values it's 8–13% on Intel and 6–9% on M1. At n=16 the gain is 1–3%. Sorted and reversed input is mostly level. The cost is about 4 KB more sort code per float type (see "Code size").
 
 A stdlib-only proof of concept, with tests against `slices.Sort` and benchmarks, is at https://github.com/dlm/go-nan-float-sort. Its sorts are generated from `$GOROOT/src/slices/zsortordered.go`.
 
@@ -22,7 +22,8 @@ if !isNaN(data[mid]) {
 	// sort it with plain <. Only the left side can still hold NaNs.
 	if leftLen < rightLen {
 		pdqsortOrdered(data, a, mid, limit)
-		pdqsortPlainOrdered(data, mid+1, b, limit)
+		// Continue on the right as the loop would, with this partition's flags.
+		pdqsortPlainFromOrdered(data, mid+1, b, limit, leftLen >= balanceThreshold, wasPartitioned)
 		return
 	}
 	wasBalanced = rightLen >= balanceThreshold
@@ -32,15 +33,15 @@ if !isNaN(data[mid]) {
 }
 ```
 
-`pdqsortPlainOrdered` and its helpers are the same code with `cmp.Less(a, b)` replaced by `a < b`. A NaN pivot sends everything right, so both sides stay NaN-aware. The recursion bound still holds: each copy recurses only into the smaller side, and the plain copy never calls back, so the depth is at most about 2 lg(n).
+`pdqsortPlainOrdered` and its helpers are the same code with `cmp.Less(a, b)` replaced by `a < b`. `pdqsortPlainFromOrdered` is its loop with `wasBalanced` and `wasPartitioned` as parameters, so the larger right side continues with the state stock code would carry; `pdqsortPlainOrdered` calls it with both true. The plain copy's duplicate check compares against `data[a-1]`, which right after the hand-off is the non-NaN pivot. A NaN pivot sends everything right, so both sides stay NaN-aware. The recursion bound still holds: each copy recurses only into the smaller side, and the plain copy never calls back, so the depth is at most about 2 lg(n).
 
 The change would go in `sort/gen_sort_variants.go`. It would add `pdqsortPlainOrdered` and its helpers as a new variant and emit the hand-off only in the `Ordered` variant. `Sort` itself gains a test that sends non-float types straight to the plain copy; see "Code size".
 
 ### Results
 
-In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
+In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power. Each timed iteration copies an input into a buffer and sorts it, so the times include the same copy for both. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
 
-I found that when repeatedly sorting the same input of fewer than 100K elements, it seems that the branch predictor learns the sort's branching pattern, which inflates both the speed and the gain of `fused-float`. To address this, each benchmark rotates through up to 16,384 different inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository provides experimental data for this finding. I am writing it up in more detail; I'll add a link when it's done.
+I found that when repeatedly sorting the same input of fewer than 100K elements, it seems that the branch predictor learns the sort's branching pattern, which inflates both the speed and the gain of `fused-float`. To address this, each benchmark rotates through up to 16,384 different inputs (about 1M elements in total), one per sort (sorted and reversed inputs are the same every time, so rotation doesn't change them). `BenchmarkDistinct` in the repository provides experimental data for this finding. I am writing it up in more detail; I'll add a link when it's done.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
@@ -108,7 +109,7 @@ Int64/random/n=100000-10                 5.604m ± 1%   5.468m ± 0%   -2.43% (p
 geomean                                  124.5µ        119.5µ        -4.04%
 ```
 
-Ints get faster too. `BenchmarkInt64` (random, n=100K) takes 2–4% less time with the change because the float test sends ints straight to the plain copy. The NaN checks already fold away for ints, but not all of `cmp.Less`'s cost does: inside generic code, a load from the sort's dictionary and a nil check of it stay on every comparison. For int64, `partitionOrdered` is 427 bytes of code and the plain copy's is 395. Part of the float gain is probably the same overhead.
+Ints get faster too. `BenchmarkInt64` (random, n=100K) takes 2–4% less time with the change, most likely because the float test sends ints straight to the plain copy. The NaN checks already fold away for ints, but not all of `cmp.Less`'s cost does: inside generic code, a load from the sort's dictionary and a nil check of it stay on every comparison. For int64, `partitionOrdered` is 427 bytes of code and the plain copy's is 395. Part of the float gain is probably the same overhead.
 
 I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`. It gains about as much on random input, but it slows sorted and reversed input by up to 8% on Intel and 38% on M1. `pdqsort` already handles those in about one pass, and the extra pass isn't vectorized.
 
@@ -143,18 +144,18 @@ For 4- and 8-byte types, `Sort` converts 1 to `E` and reads the bits back as an 
 
 Of the types in `cmp.Ordered`, only `~float32` and `~float64` can hold NaN, so correctness depends on them not reaching `pdqsortPlainOrdered` directly. As the spec fixes float sizes at 4 and 8 bytes and requires IEEE 754, float 1 always has a different bit representation from integer 1. For every other type in `cmp.Ordered`, either copy sorts correctly and so the float test can only affect code size.
 
-The float test has some shortcomings. On 32-bit platforms strings are 8 bytes, so they link both copies (about 6 KB more on 386). I couldn't find a version that rules them out and folds. The float test also relies on floats being 4 or 8 bytes, so a new float type of another size would need its own case. Additionally, the float test needs `unsafe`.
+The float test has some shortcomings. On 32-bit platforms strings are 8 bytes, so the test reads a string's header (pointer and length) as a `uint64`. That is never 1, so strings link both copies (about 6 KB more on 386) and take the NaN-aware one, which sorts them correctly. The tests pass on 386 with `-gcflags=all=-d=checkptr`. I couldn't find a version that rules them out and folds. The float test also relies on floats being 4 or 8 bytes, so a new float type of another size would need its own case. Additionally, the float test needs `unsafe`.
 
 `./sizes.sh` builds small programs that sort the listed types and sums the size of their sort functions (linux/amd64):
 
 | types sorted                                |    std | without float test | with float test |
 |---------------------------------------------|-------:|-------------------:|----------------:|
-| int                                         |  3,632 |              7,130 |           3,577 |
-| float64                                     |  4,033 |              7,820 |           7,923 |
-| int, float64, string                        | 14,941 |             29,252 |          18,581 |
-| int, int32, uint8, float64, float32, string | 26,145 |             51,239 |          33,583 |
+| int                                         |  3,632 |              7,268 |           3,664 |
+| float64                                     |  4,033 |              7,943 |           8,046 |
+| int, float64, string                        | 14,941 |             29,640 |          18,866 |
+| int, int32, uint8, float64, float32, string | 26,145 |             51,994 |          34,154 |
 
-With the float test, each float type adds about 3.9 KB, and speed on floats is the same with or without it (within about 1%, and 3% at most). Non-float types keep a single copy, slightly smaller than today's because the plain copy has no dictionary load (see the `BenchmarkInt64` paragraph in the "Results" section above).
+With the float test, each float type adds about 4 KB, and speed on floats is the same with or without it (within about 1%, and 3% at most). Non-float types keep a single copy, within 2% of today's size.
 
 I tried two other tests. A type switch on `any(*new(E))` doesn't fold, because it reads the shape's dictionary. Arithmetic tests such as `f+1 == f` at 2^54 do fold, but need dozens of lines, because `cmp.Ordered` allows only `+`.
 

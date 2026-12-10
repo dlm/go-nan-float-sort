@@ -6,7 +6,7 @@ On float element types, `slices.Sort` (and so `sort.Float64s`, which calls it) c
 
 Observe that after one partition around a non-NaN pivot, nothing right of the pivot can be NaN. That is, for any non-NaN `p`, `cmp.Less(NaN, p)` is true, so all NaNs go left. So `pdqsortOrdered` could hand every partition right of a non-NaN pivot to a copy that compares with plain `<`. Only the leftmost chain of partitions can still hold NaNs. On typical inputs that chain roughly halves at each step, so about 2n comparisons stay NaN-aware. When it shrinks slowly (bad pivots, or many NaNs), those comparisons are just the NaN-aware ones `slices.Sort` does today. The order is unchanged (NaNs first, then the rest as today).
 
-On random float64 I found that an implementation that uses that observation takes 10–14% less time from n=1K to 10M on Intel, and 7–8% on an M1 Pro. With 1% NaNs or few unique values it's 8–14% on Intel and 6–8% on M1. At n=16 the gain is 1–3%. Sorted and reversed input is mostly level. The cost is about 4 KB more sort code per float type (see "Code size").
+On random float64 I found that an implementation that uses that observation takes 10–14% less time from n=1K to 10M on Intel, and 7–8% on an M1 Pro. With 1% NaNs or few unique values it's 8–14% on Intel and 6–8% on M1. At n=16 the gain is 1–3%. Sorted and reversed input is mostly level. The cost is about 4 KB more sort code per float type, about twice today's (see "Code size").
 
 A stdlib-only proof of concept, with tests against `slices.Sort` and benchmarks, is at https://github.com/dlm/go-nan-float-sort. Its sorts are generated from `$GOROOT/src/slices/zsortordered.go`.
 
@@ -51,7 +51,7 @@ The change would go in `sort/gen_sort_variants.go`. The plain copy would be a ne
 
 In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power; the raw output of both runs is in [`results/`](https://github.com/dlm/go-nan-float-sort/tree/main/results). Each timed iteration copies an input into a buffer and sorts it, so the times include the same copy for both. Repeated runs moved individual rows by up to about 3 percentage points. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
 
-When the same input of fewer than 100K elements is sorted repeatedly, the branch predictor learns the sort's branch pattern, which inflates both the speed and the gain of `fused-float`. So each benchmark rotates through up to 16,384 inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository measures the effect.
+On both machines, when the same input of up to about 100K elements is sorted repeatedly, the branch predictor learns the sort's branch pattern, which inflates both the speed and the gain of `fused-float`. So each benchmark rotates through up to 16,384 inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository measures the effect.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
@@ -125,7 +125,7 @@ I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`
 
 ### Code size
 
-The change adds a second copy of the sort. Without any additional modifications, generic code would link both copies for every element type, which doubles the size of sort code, even for types that don't need a NaN-aware sort, such as ints and strings. I limited the extra code to float types with the following float test:
+The change adds a second copy of the sort. Without any additional modifications, generic code would link both copies for every element type, which doubles the size of sort code, even for types that don't need a NaN-aware sort, such as ints and strings. I limited the extra code to float types with the following float test. It's one way to do that; the change itself doesn't depend on it.
 
 ```go
 func Sort[S ~[]E, E cmp.Ordered](x S) {
@@ -152,7 +152,7 @@ func Sort[S ~[]E, E cmp.Ordered](x S) {
 
 For 4- and 8-byte types, `Sort` converts 1 to `E` and reads the bits back as an unsigned integer of the same size: an integer type reads back 1 and a float doesn't. The compiler builds one instance of `Sort` per shape and `mayBeNaN` folds to a constant in each, so the NaN-aware copy is only linked for types that may hold NaN. If it didn't fold, both copies would just be linked.
 
-Only `~float32` and `~float64` can hold NaN, and the spec fixes them at 4 or 8 bytes in IEEE 754, so a float never reads back as 1. Any other type sorts correctly with either copy, so a wrong answer from the test costs only code size. That happens for strings on 32-bit platforms: a string is 8 bytes, its header never reads as 1, so strings link both copies (about 6 KB more on 386). I couldn't find a version that rules them out and still folds.
+Only `~float32` and `~float64` can hold NaN, and the spec fixes them at 4 or 8 bytes in IEEE 754, so a float never reads back as 1. Any other type sorts correctly with either copy, so a wrong answer from the test costs only code size. That happens for strings on 32-bit platforms: a string is 8 bytes, and its header, read through `unsafe`, never reads as 1, so strings link both copies (about 6 KB more on 386). I couldn't find a version that rules them out and still folds.
 
 `sizes.sh` in the repository builds small programs that sort the listed types and sums the size of their sort functions (linux/amd64):
 

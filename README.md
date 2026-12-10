@@ -106,12 +106,12 @@ On the M1, `BenchmarkInt64` is about 3% faster for every variant because
 ints end up in the plain copy, and `<` is cheaper than `cmp.Less` even for
 ints. `cmp.Less` is generic: inlined into the generic sort, its NaN checks
 fold away, but the load of its dictionary and a nil check of it stay, on
-every comparison. Most plain functions are smaller for int64 (`partition`
-395 bytes against 427), while the NaN-aware copies match `slices` exactly.
-Part of the float gain is probably the same overhead. On Intel, ints were
-3–4% faster until the plain loop (`pdqsortPlainFrom`) took the hand-off
-flags as parameters, which grew it from 1,078 bytes to 1,209; now they're
-level.
+every comparison (on amd64 and arm64). Most plain functions are smaller for
+int64 (`partition` 395 bytes against 427), while the NaN-aware copies match
+`slices` exactly. Part of the float gain is probably the same overhead. On
+Intel, ints were 3–4% faster until the plain loop (`pdqsortPlainFrom`) took
+the hand-off flags as parameters, which grew it from 1,078 bytes to 1,209;
+now they're level.
 
 Side-by-side copies in one test binary are also sensitive to code layout,
 so final numbers should compare a stock and a patched standard library.

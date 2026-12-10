@@ -51,7 +51,7 @@ The change would go in `sort/gen_sort_variants.go`. The plain copy would be a ne
 
 In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power; the raw output of both runs is in [`results/`](https://github.com/dlm/go-nan-float-sort/tree/main/results). Each timed iteration copies an input into a buffer and sorts it, so the times include the same copy for both. Repeated runs moved individual rows by up to about 3 percentage points. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
 
-On both machines, when the same input of up to about 100K elements is sorted repeatedly, the branch predictor learns the sort's branch pattern, which inflates both the speed and the gain of `fused-float`. So each benchmark rotates through up to 16,384 inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository measures the effect.
+On both machines, when the same input of fewer than 100K elements is sorted repeatedly, the branch predictor learns the sort's branch pattern, which inflates both the speed and the gain of the change. So each benchmark rotates through up to 16,384 inputs, one per sort. `BenchmarkDistinct` in the repository measures the effect.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
@@ -119,7 +119,7 @@ Int64/random/n=100000-10                5.450m ± 3%   5.259m ± 1%   -3.51% (p=
 geomean                                 124.7µ        119.4µ        -4.23%
 ```
 
-Ints can get faster too. On Apple M1, `BenchmarkInt64` takes 3.5% less time (on Intel it's level), most likely because the float test sends ints straight to the plain copy. The NaN checks fold away for ints, but inside generic code a load from the sort's dictionary and a nil check of it stay on every comparison. Part of the float gain is probably the same overhead.
+Ints can get faster too. On Apple M1, `BenchmarkInt64` takes 3.5% less time (on Intel it's level), most likely because ints then sort with `<`. The NaN checks fold away for ints, but inside generic code a load from the sort's dictionary and a nil check of it stay on every comparison. Part of the float gain is probably the same overhead.
 
 I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`. It gains about as much on random input, but it slows sorted and reversed input by up to 8% on Intel and 42% on M1. `pdqsort` already handles those in about one pass, and the extra pass isn't vectorized.
 

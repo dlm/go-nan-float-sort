@@ -12,36 +12,46 @@ A stdlib-only proof of concept, with tests against `slices.Sort` and benchmarks,
 
 ### The change
 
-In the generated `pdqsortOrdered`, right after the partition:
+`slices.Sort` runs `pdqsortOrdered` (in `slices/zsortordered.go`). Its loop partitions the range around a pivot, recurses into the smaller side, and loops on the larger one, carrying a little state from one pass to the next: `limit` and two flags, `wasBalanced` and `wasPartitioned`.
 
-```go
-leftLen, rightLen := mid-a, b-mid
-balanceThreshold := length / 8
-if !isNaN(data[mid]) {
-	// Everything right of a non-NaN pivot is >= it, so NaN-free:
-	// sort it with plain <. Only the left side can still hold NaNs.
-	if leftLen < rightLen {
-		pdqsortOrdered(data, a, mid, limit)
-		// Continue on the right as the loop would, with this partition's flags.
-		pdqsortPlainFromOrdered(data, mid+1, b, limit, leftLen >= balanceThreshold, wasPartitioned)
-		return
-	}
-	wasBalanced = rightLen >= balanceThreshold
-	pdqsortPlainOrdered(data, mid+1, b, limit)
-	b = mid
-	continue
-}
+The change adds `pdqsortPlainOrdered`, a copy of `pdqsortOrdered` and its helpers that compares with `<`. After each partition around a non-NaN pivot, the right side goes to the plain copy (the *hand-off*) and the left side stays NaN-aware. Otherwise the sort runs as today. If the right side is smaller, the plain copy sorts it in a recursive call. If it's larger, the plain copy continues the loop there, from the same state; `pdqsortPlainFromOrdered` takes the flags as parameters for that.
+
+In `pdqsortOrdered`, the diff is:
+
+```diff
+ 		leftLen, rightLen := mid-a, b-mid
+ 		balanceThreshold := length / 8
++		if !isNaN(data[mid]) {
++			// Everything right of a non-NaN pivot is >= it, so NaN-free:
++			// sort it with plain <. Only the left side can still hold NaNs.
++			if leftLen < rightLen {
++				// The loop would continue on the right: the plain copy does,
++				// with this partition's flags.
++				pdqsortOrdered(data, a, mid, limit)
++				pdqsortPlainFromOrdered(data, mid+1, b, limit, leftLen >= balanceThreshold, wasPartitioned)
++				return
++			}
++			// As in the else branch below, with the plain copy on the right.
++			wasBalanced = rightLen >= balanceThreshold
++			pdqsortPlainOrdered(data, mid+1, b, limit)
++			b = mid
++			continue
++		}
+ 		if leftLen < rightLen {
+ 			wasBalanced = leftLen >= balanceThreshold
 ```
 
-`pdqsortPlainOrdered` and its helpers are the same code with `cmp.Less(a, b)` replaced by `a < b`. `pdqsortPlainFromOrdered` is its loop with `wasBalanced` and `wasPartitioned` as parameters, so the larger right side continues with the state stock code would carry; `pdqsortPlainOrdered` calls it with both true. The plain copy's duplicate check compares against `data[a-1]`, which right after the hand-off is the non-NaN pivot. A NaN pivot sends everything right, so both sides stay NaN-aware. The recursion bound still holds: each copy recurses only into the smaller side, and the plain copy never calls back, so the depth is at most about 2 lg(n).
+**Why the output is the same.** Everything right of a non-NaN pivot is NaN-free, so on that side `<` and `cmp.Less` agree, and the plain copy makes the same moves today's code would. The one subtle spot is pdqsort's check for runs of equal values. It compares the pivot with `data[a-1]`, which is just outside the range. In the plain copy that element is always the hand-off pivot or an element of the handed-off range, so it's never NaN. A NaN pivot sends everything right, so there's no hand-off. The PoC's tests check the output against `slices.Sort` on random inputs mixed with NaNs, signed zeros, infinities and duplicates, and on non-float types.
 
-The change would go in `sort/gen_sort_variants.go`. It would add `pdqsortPlainOrdered` and its helpers as a new variant and emit the hand-off only in the `Ordered` variant. `Sort` itself gains a test that sends non-float types straight to the plain copy; see "Code size".
+**Recursion depth at most doubles.** A stack is a chain of NaN-aware calls followed by a chain of plain ones, each at most about lg(n) deep.
+
+The change would go in `sort/gen_sort_variants.go`. The plain copy would be a new variant, and the hand-off only in the `Ordered` variant that `slices.Sort` uses.
 
 ### Results
 
-In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power; the raw output of both runs (`just bench-record`) is in [`results/`](https://github.com/dlm/go-nan-float-sort/tree/main/results). Each timed iteration copies an input into a buffer and sorts it, so the times include the same copy for both. Repeated runs moved individual rows by up to about 3 percentage points. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
+In the results tables below, `std` is `slices.Sort` and `fused-float` is the change above with a test so that only float types link the NaN-aware copy (see "Code size"). Go 1.26.10, `-count 10`, on AC power; the raw output of both runs is in [`results/`](https://github.com/dlm/go-nan-float-sort/tree/main/results). Each timed iteration copies an input into a buffer and sorts it, so the times include the same copy for both. Repeated runs moved individual rows by up to about 3 percentage points. Both run side by side in one test binary, which makes them sensitive to code layout; for a change to `slices`, I'd compare a stock and a patched standard library instead.
 
-I found that when repeatedly sorting the same input of fewer than 100K elements, it seems that the branch predictor learns the sort's branching pattern, which inflates both the speed and the gain of `fused-float`. To address this, each benchmark rotates through up to 16,384 different inputs (about 1M elements in total), one per sort (sorted and reversed inputs are the same every time, so rotation doesn't change them). `BenchmarkDistinct` in the repository provides experimental data for this finding. I am writing it up in more detail; I'll add a link when it's done.
+When the same input of fewer than 100K elements is sorted repeatedly, the branch predictor learns the sort's branch pattern, which inflates both the speed and the gain of `fused-float`. So each benchmark rotates through up to 16,384 inputs (about 1M elements in total), one per sort. `BenchmarkDistinct` in the repository measures the effect.
 
 Intel Core Ultra X7 358H (linux/amd64):
 
@@ -109,7 +119,7 @@ Int64/random/n=100000-10                5.450m ± 3%   5.259m ± 1%   -3.51% (p=
 geomean                                 124.7µ        119.4µ        -4.23%
 ```
 
-Ints can get faster too. On M1, `BenchmarkInt64` (random, n=100K) takes 3.5% less time with the change, most likely because the float test sends ints straight to the plain copy. The NaN checks already fold away for ints, but not all of `cmp.Less`'s cost does: inside generic code, a load from the sort's dictionary and a nil check of it stay on every comparison. For int64, `partitionOrdered` is 427 bytes of code and the plain copy's is 395. Part of the float gain is probably the same overhead. On Intel, ints were about 4% faster until the plain copy's loop took the hand-off flags as parameters, which made it larger (1,209 bytes against 1,078); now they're level.
+Ints can get faster too. On Apple M1, `BenchmarkInt64` takes 3.5% less time (on Intel it's level), most likely because the float test sends ints straight to the plain copy. The NaN checks fold away for ints, but inside generic code a load from the sort's dictionary and a nil check of it stay on every comparison. Part of the float gain is probably the same overhead.
 
 I also tried a NaN pre-pass: move NaNs to the front, then sort the rest with `<`. It gains about as much on random input, but it slows sorted and reversed input by up to 8% on Intel and 42% on M1. `pdqsort` already handles those in about one pass, and the extra pass isn't vectorized.
 
@@ -142,11 +152,9 @@ func Sort[S ~[]E, E cmp.Ordered](x S) {
 
 For 4- and 8-byte types, `Sort` converts 1 to `E` and reads the bits back as an unsigned integer of the same size: an integer type reads back 1 and a float doesn't. The compiler builds one instance of `Sort` per shape and `mayBeNaN` folds to a constant in each, so the NaN-aware copy is only linked for types that may hold NaN. If it didn't fold, both copies would just be linked.
 
-Of the types in `cmp.Ordered`, only `~float32` and `~float64` can hold NaN, so correctness depends on them not reaching `pdqsortPlainOrdered` directly. As the spec fixes float sizes at 4 and 8 bytes and requires IEEE 754, float 1 always has a different bit representation from integer 1. For every other type in `cmp.Ordered`, either copy sorts correctly and so the float test can only affect code size.
+Only `~float32` and `~float64` can hold NaN, and the spec fixes them at 4 or 8 bytes in IEEE 754, so a float never reads back as 1. Any other type sorts correctly with either copy, so a wrong answer from the test costs only code size. That happens for strings on 32-bit platforms: a string is 8 bytes, its header never reads as 1, so strings link both copies (about 6 KB more on 386). I couldn't find a version that rules them out and still folds.
 
-The float test has some shortcomings. On 32-bit platforms strings are 8 bytes, so the test reads a string's header (pointer and length) as a `uint64`. That is never 1, so strings link both copies (about 6 KB more on 386) and take the NaN-aware one, which sorts them correctly. The tests pass on 386 with `-gcflags=all=-d=checkptr`. I couldn't find a version that rules them out and folds. The float test also relies on floats being 4 or 8 bytes, so a new float type of another size would need its own case. Additionally, the float test needs `unsafe`.
-
-`./sizes.sh` builds small programs that sort the listed types and sums the size of their sort functions (linux/amd64):
+`sizes.sh` in the repository builds small programs that sort the listed types and sums the size of their sort functions (linux/amd64):
 
 | types sorted                                |    std | without float test | with float test |
 |---------------------------------------------|-------:|-------------------:|----------------:|
